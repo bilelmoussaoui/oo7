@@ -181,9 +181,19 @@ impl Service {
         let object_server = connection.object_server();
         let mut collections = self.collections.lock().await;
 
-        // Check if we have a default collection
+        let saved = self.read_collections_file().await;
+        for dk in &mut discovered_keyrings {
+            if let Some((_, saved_alias)) = saved.get(&dk.name) {
+                dk.alias.clone_from(saved_alias);
+            }
+        }
+
+        // Check if we have a default collection, or a Login keyring that was
+        // given another alias
         let has_default = discovered_keyrings.iter().any(|dk| {
-            dk.alias == oo7::dbus::Service::DEFAULT_COLLECTION || dk.alias == Self::LOGIN_ALIAS
+            dk.alias == oo7::dbus::Service::DEFAULT_COLLECTION
+                || dk.alias == Self::LOGIN_ALIAS
+                || dk.name == Self::LOGIN_ALIAS
         });
 
         if !has_default && auto_create_default {
@@ -242,6 +252,10 @@ impl Service {
                 dk.keyring,
             )
             .await;
+            // The object path stays derived from the keyring name
+            if let Some((saved_label, _)) = saved.get(&dk.name) {
+                collection.restore_label(saved_label).await;
+            }
             collections.insert(collection.path().to_owned().into(), collection.clone());
             built_collections.push((collection, unique_alias));
         }
