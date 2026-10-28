@@ -183,8 +183,9 @@ impl Service {
 
         let saved = self.read_collections_file().await;
         for dk in &mut discovered_keyrings {
-            if let Some((_, saved_alias)) = saved.get(&dk.name) {
-                dk.alias.clone_from(saved_alias);
+            if let Some((_, saved_aliases)) = saved.get(&dk.name) {
+                // A collection has a single alias for now
+                dk.alias = saved_aliases.first().cloned().unwrap_or_default();
             }
         }
 
