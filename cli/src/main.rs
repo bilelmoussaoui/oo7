@@ -3,7 +3,7 @@
 mod merge;
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fmt,
     io::{IsTerminal, Read, Write},
     path::PathBuf,
@@ -137,7 +137,7 @@ struct ItemOutput {
     #[serde(skip_serializing_if = "Option::is_none")]
     content_type: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    attributes: Option<HashMap<String, String>>,
+    attributes: Option<BTreeMap<String, String>>,
     is_locked: bool,
 }
 
@@ -194,7 +194,7 @@ impl ItemOutput {
             modified_at: modified.map(|modified| modified.format(&format).unwrap()),
             schema,
             content_type,
-            attributes,
+            attributes: attributes.map(BTreeMap::from_iter),
             is_locked,
         }
     }
@@ -1173,4 +1173,35 @@ fn home() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .filter(|h| !h.is_empty())
         .map(PathBuf::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::ItemOutput;
+
+    fn item() -> ItemOutput {
+        let attributes = ["zeta", "alpha", "mid", "beta", "omega", "gamma", "delta"]
+            .into_iter()
+            .map(|k| (k.to_string(), format!("{k}-value")))
+            .collect::<HashMap<_, _>>();
+        ItemOutput::new(None, "label", Some(attributes), None, None, false, false)
+    }
+
+    #[test]
+    fn attributes_are_sorted_in_text_output() {
+        let expected = "attributes = {\"alpha\": \"alpha-value\", \"beta\": \"beta-value\", \
+                        \"delta\": \"delta-value\", \"gamma\": \"gamma-value\", \"mid\": \
+                        \"mid-value\", \"omega\": \"omega-value\", \"zeta\": \"zeta-value\"}";
+        assert!(item().to_string().contains(expected), "{}", item());
+    }
+
+    #[test]
+    fn attributes_are_sorted_in_json_output() {
+        let json = serde_json::to_string(&item()).unwrap();
+        let keys = ["alpha", "beta", "delta", "gamma", "mid", "omega", "zeta"];
+        let positions = keys.map(|k| json.find(&format!("\"{k}\":")).unwrap());
+        assert!(positions.is_sorted(), "{json}");
+    }
 }
